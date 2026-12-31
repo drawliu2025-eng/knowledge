@@ -132,7 +132,7 @@ function reconcileKeywordIndex(db: DatabaseSync, data: Snapshot, records: Loaded
     indexedAt = new Date().toISOString();
     db.prepare("INSERT OR REPLACE INTO keyword_state_v1 VALUES (?,?,?)").run(binding, snapshot, indexedAt);
   }
-  return { table, snapshot, indexedAt };
+  return { table, tracking: rows, snapshot, indexedAt };
 }
 
 /** Verification reconciles the same index without running a synthetic ranked search. */
@@ -155,7 +155,7 @@ export function keywordSearch(db: DatabaseSync, data: Snapshot, input: SearchInp
   const records = eligible(data, withdrawn, input.lifecycle !== undefined && input.lifecycle !== "active"), selected = filtered(data, records, input);
   try {
     db.exec("BEGIN IMMEDIATE");
-    const { table, snapshot, indexedAt } = reconcileKeywordIndex(db, data, records, binding, generation);
+    const { table, tracking, snapshot, indexedAt } = reconcileKeywordIndex(db, data, records, binding, generation);
     // BM25 statistics must come only from the searched corpus. The scope table
     // holds exactly the eligible records, so an unfiltered search queries it
     // directly; a filtered search ranks within a copy of just its subset.
@@ -163,8 +163,14 @@ export function keywordSearch(db: DatabaseSync, data: Snapshot, input: SearchInp
     if (corpus !== table) {
       db.exec("DROP TABLE IF EXISTS temp.keyword_query_v1");
       db.exec("CREATE VIRTUAL TABLE temp.keyword_query_v1 USING fts5(id UNINDEXED, title, aliases, body, tokenize='unicode61 remove_diacritics 2')");
-      const insertQuery = db.prepare(`INSERT INTO temp.keyword_query_v1 SELECT id,title,aliases,body FROM ${table} WHERE id=?`);
-      for (const r of selected) insertQuery.run(r.id);
+      // FTS5 id is UNINDEXED. Seek by the tracked rowid and verify the ID
+      // before copying so a broken pointer cannot skew the filtered ranking.
+      const insertQuery = db.prepare(`INSERT INTO temp.keyword_query_v1
+        SELECT id,title,aliases,body FROM ${table}
+        WHERE rowid=(SELECT fts_rowid FROM ${tracking} WHERE id=?) AND id=?`);
+      for (const r of selected) {
+        if (insertQuery.run(r.id, r.id).changes !== 1) throw Error("Keyword row tracking mismatch.");
+      }
     }
     // Unpredictable delimiters checked against the corpus prevent authored marker injection.
     let marker: string;

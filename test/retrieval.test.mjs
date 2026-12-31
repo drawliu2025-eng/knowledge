@@ -260,3 +260,25 @@ test('an index built before row tracking is repopulated, never left empty and re
   f.store.withDatabase(db => { for (const { name } of db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'keyword_rows_v1_%'").all()) db.exec(`DROP TABLE ${name}`); });
   assert.equal((await f.service.grep({ query: 'lanternword' }, f.owner)).total, 1);
 });
+
+test('filtered ranking uses just the selected records and fails closed on a mismatched row pointer', async t => {
+  const f = await fixture(t);
+  await f.put('filter_a', 'Orchid', 'orchid garden', { tags: ['inside'] });
+  await f.put('filter_b', 'Garden', 'flower', { aliases: ['Orchid'], tags: ['inside'] });
+  const search = () => f.service.grep({ query: 'orchid', tag: 'inside' }, f.owner);
+  const initial = await search();
+  assert.equal(initial.total, 2);
+  await f.put('filter_c', 'Outside', 'orchid '.repeat(120));
+  const filtered = await search();
+  assert.deepEqual(filtered.hits, initial.hits);
+  assert.equal(filtered.total, 2);
+  assert.equal((await f.service.grep({ query: 'orchid', tag: 'absent' }, f.owner)).total, 0);
+  f.store.withDatabase(db => {
+    const { name } = db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'keyword_rows_v1_%'").get();
+    db.exec(`UPDATE ${name} SET fts_rowid=(SELECT fts_rowid FROM ${name} WHERE id='filter_c') WHERE id='filter_a'`);
+  });
+  const failed = await search();
+  assert.equal(failed.index.state, 'unavailable');
+  assert.equal(failed.total, null);
+  assert.deepEqual(failed.hits, []);
+});
