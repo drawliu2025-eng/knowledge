@@ -29,6 +29,7 @@ export function connections(data: Awaited<ReturnType<SampleVault["scan"]>>, inpu
     if (r.kind === "relationship") { if (m.from === input.id) directions.push("outgoing"); if (m.to === input.id) directions.push("incoming"); }
     if (m.dependencies?.includes(input.id)) directions.push("dependents");
     if (r.kind === "claim" && (m.entities?.includes(input.id) || m.owner === input.id || m.source_page === input.id)) directions.push("claims");
+    if (!directions.length) continue;
     const summary = full ? recordSummary(r) : compact(recordSummary(r));
     for (const direction of directions) if (!input.direction || input.direction === direction) rows.push({ direction, record: { ...summary, ...(input.includeCards && r.kind === "claim" ? { card: claimCard(r, records) } : {}) },
       ...(r.kind === "relationship" ? { from: m.from!, to: m.to!, label: m.label! } : {}),
@@ -47,9 +48,13 @@ export function connections(data: Awaited<ReturnType<SampleVault["scan"]>>, inpu
   }
   const offset = input.offset ?? 0, limit = input.limit ?? 20;
   const snapshot = digest(JSON.stringify(records.map(r => [r.id, r.path, r.hash])));
+  // Byte-budget probes share the same current scan. Keep rechecking when
+  // time boundaries can change eligibility, including through dependencies.
+  const stableEndpoints = input.includeEndpoints && !input.historical &&
+    !data.records.some(({ metadata: m }) => m.valid_from || m.valid_until || m.expires_at) ? records : undefined;
   const envelope = (page: typeof rows): Static<typeof ConnectionsOutput> => {
     const endpointIds = new Set(page.filter(r => r.record.kind === "relationship").flatMap(r => [r.from, r.to]));
-    return { connections: page, ...(input.includeEndpoints ? { endpoints: eligible(data, withdrawn, false).filter(r => endpointIds.has(r.id)).map(r => full ? recordSummary(r) : compact(recordSummary(r))) } : {}),
+    return { connections: page, ...(input.includeEndpoints ? { endpoints: (stableEndpoints ?? eligible(data, withdrawn, false)).filter(r => endpointIds.has(r.id)).map(r => full ? recordSummary(r) : compact(recordSummary(r))) } : {}),
       total: rows.length, nextOffset: offset + page.length < rows.length ? offset + page.length : null, snapshot, ...(redirectedFrom ? { redirectedFrom } : {}) };
   };
   let result = envelope([]);

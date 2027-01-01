@@ -8,12 +8,12 @@ import { Check } from 'typebox/value';
 import { SqliteIdentityStore } from '../dist/identity-store.js';
 import { createKnowledgeService } from '../dist/service.js';
 import { RealVault } from '../dist/real-vault.js';
-import { accessFor, apiFor } from './support.mjs';
+import { accessFor, apiFor, tempDir } from './support.mjs';
 import { SAMPLE_ROOT } from '../dist/vault.js';
 import { contract } from '../dist/contract.js';
 
 async function fixture(t) {
-  const base = await mkdtemp(path.join(os.tmpdir(), 'knowledge-real-'));
+  const base = await tempDir('knowledge-real-');
   t.after(() => rm(base, { recursive: true, force: true }));
   const root = path.join(base, 'vault'); await mkdir(root);
   const sessionId = randomUUID();

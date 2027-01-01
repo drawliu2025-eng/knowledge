@@ -9,11 +9,11 @@ import { parse, stringify } from 'yaml';
 import { createKnowledgeService } from '../dist/service.js';
 import { contract } from '../dist/contract.js';
 import { ATTACHMENT_CHUNK_BYTES } from '../dist/attachment-contract.js';
-import { storeFixture, toolContext } from './support.mjs';
+import { storeFixture, toolContext, tempDir } from './support.mjs';
 
 // Every filesystem change stays inside this disposable service fixture.
 async function fixture(t) {
-  const base = await mkdtemp(path.join(os.tmpdir(), 'knowledge-evidence-read-'));
+  const base = await tempDir('knowledge-evidence-read-');
   t.after(() => rm(base, { recursive: true, force: true }));
   const f = await storeFixture(base, { policy: { writesEnabled: true, operatorRead: true } });
   return { ...f, base, owner: toolContext(f.api), service: createKnowledgeService(f.api) };

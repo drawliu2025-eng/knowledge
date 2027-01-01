@@ -9,11 +9,11 @@ import { Check } from 'typebox/value';
 import { Publisher } from '../dist/publisher.js';
 import { SqliteIdentityStore } from '../dist/identity-store.js';
 import { createKnowledgeService } from '../dist/service.js';
-import { accessFor, apiFor } from './support.mjs';
+import { accessFor, apiFor, tempDir } from './support.mjs';
 import { contract } from '../dist/contract.js';
 
 async function fixture(t) {
-  const base = await mkdtemp(path.join(os.tmpdir(), 'knowledge-write-'));
+  const base = await tempDir('knowledge-write-');
   t.after(() => rm(base, { recursive: true, force: true }));
   const root = path.join(base, 'vault'); await mkdir(root); await mkdir(path.join(root, 'private'));
   const manifest = { format: 'knowledge-vault-v2', vaultId: randomUUID(), generation: 0, publicationId: randomUUID() };

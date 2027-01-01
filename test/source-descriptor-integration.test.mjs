@@ -13,7 +13,7 @@ import { KnowledgeStorage } from '../dist/storage.js';
 import { inspectRecord } from '../dist/inspection.js';
 import { SqliteIdentityStore } from '../dist/identity-store.js';
 import { GitUnavailable } from '../dist/git-history.js';
-import { createVault, plainAccess } from './support.mjs';
+import { createVault, plainAccess, tempDir } from './support.mjs';
 
 // Keep every publication local to the fixture, without invoking Git or workers.
 const noGit = { checkpoint() { throw new GitUnavailable('Git deliberately disabled in descriptor tests.'); } };
@@ -24,7 +24,7 @@ const edit = (record, fields = {}) => ({ requestId: randomUUID(), id: record.id,
 
 // Temporary stores use the real storage journal and scoped vault reader.
 async function fixture(t) {
-  const base = await mkdtemp(path.join(os.tmpdir(), 'knowledge-descriptor-integration-'));
+  const base = await tempDir('knowledge-descriptor-integration-');
   t.after(() => rm(base, { recursive: true, force: true }));
   const f = await createVault(base), store = new SqliteIdentityStore(f.config.statePath);
   const access = plainAccess(), scoped = path.join(f.root, 'private');

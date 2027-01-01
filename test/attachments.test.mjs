@@ -11,10 +11,10 @@ import { ATTACHMENT_CHUNK_BYTES, ATTACHMENT_DOWNLOAD_CHUNK_BYTES } from '../dist
 import { contract } from '../dist/contract.js';
 import { KnowledgeStorage } from '../dist/storage.js';
 import { SqliteIdentityStore } from '../dist/identity-store.js';
-import { accessFor, apiFor } from './support.mjs';
+import { accessFor, apiFor, sessionActions, tempDir } from './support.mjs';
 
 async function fixture(t) {
-  const base = await mkdtemp(path.join(os.tmpdir(), 'knowledge-files-'));
+  const base = await tempDir('knowledge-files-');
   t.after(() => rm(base, { recursive: true, force: true }));
   const root = path.join(base, 'vault'); await mkdir(root); await mkdir(path.join(root, 'private'));
   const manifest = { format: 'knowledge-vault-v2', vaultId: randomUUID(), generation: 0, publicationId: randomUUID() };
@@ -162,7 +162,7 @@ test('native feature adapter accepts full-size upload and download chunks', asyn
   const f = await fixture(t), actions = new Map();
   const { default: plugin } = await import('../dist/index.js');
   plugin.register({ ...f.api, id: "knowledge", registerService() {}, registerTool() {},
-    registerSessionAction(action) { actions.set(action.id, action); } });
+    ...sessionActions(action => { actions.set(action.id, action); }) });
   const invoke = async (name, payload) => {
     const response = await actions.get(name).handler({ ...f.owner.action, payload });
     assert.equal(response.ok, true, response.error);
@@ -186,7 +186,7 @@ test('native feature adapter accepts full-size upload and download chunks', asyn
 test('agent download JSON survives the dynamic-tool response budget with continuation intact', async t => {
   const f = await fixture(t), factories = new Map(), sessionId = randomUUID();
   const { default: plugin } = await import('../dist/index.js');
-  plugin.register({ ...f.api, id: 'knowledge', registerService() {}, registerSessionAction() {},
+  plugin.register({ ...f.api, id: 'knowledge', registerService() {}, ...sessionActions(),
     registerTool(factory, options) { factories.set(options.name, factory); } });
   const tool = factories.get('knowledge_attachment')({ agentId: 'main', sessionId,
     sessionKey: 'agent:main:download-budget', memoryAudience: { kind: 'owner-private', agentId: 'main' },

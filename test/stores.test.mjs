@@ -8,14 +8,14 @@ import { Check } from 'typebox/value';
 import { createKnowledgeService } from '../dist/service.js';
 import { contract } from '../dist/contract.js';
 import { StoreRegistry } from '../dist/store-registry.js';
-import { hostApi, toolContext, operatorContext } from './support.mjs';
+import { hostApi, toolContext, operatorContext, tempDir } from './support.mjs';
 import { Stores } from '../dist/stores.js';
 import { storesRevision } from '../dist/stores-config.js';
 
 // Every scenario starts from an empty Knowledge state root: stores exist only
 // once an agent uses one, exactly as on a fresh install.
 async function fixture(t, options = {}) {
-  const base = await mkdtemp(path.join(os.tmpdir(), 'knowledge-stores-'));
+  const base = await tempDir('knowledge-stores-');
   t.after(() => rm(base, { recursive: true, force: true }));
   const services = [];
   const host = hostApi(base, { agents: ['main', 'research', 'ops'], policy: { operatorRead: true, writesEnabled: true }, ...options, extra: { registerService: s => services.push(s) } });

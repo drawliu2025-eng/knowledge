@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { memoryPrincipal } from '../dist/access.js';
 import { createKnowledgeService } from '../dist/service.js';
-import { accessFor, apiFor } from './support.mjs';
+import { accessFor, apiFor, tempDir } from './support.mjs';
 
 const memoryScope = (context, agent = 'main') => memoryPrincipal(context, agent, true)().scope;
 
@@ -63,7 +63,7 @@ test('missing, foreign, sandboxed, host, and revoked authority is denied', () =>
 });
 
 async function serviceFixture(t) {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'knowledge-audience-'));
+  const root = await tempDir('knowledge-audience-');
   t.after(() => rm(root, { recursive: true, force: true }));
   const vault = path.join(root, 'vault'), sessionId = randomUUID();
   await mkdir(path.join(vault, 'private'), { recursive: true });

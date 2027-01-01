@@ -6,14 +6,14 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { stringify } from 'yaml';
 import { createKnowledgeService } from '../dist/service.js';
-import { storeFixture, toolContext } from './support.mjs';
+import { storeFixture, toolContext, tempDir } from './support.mjs';
 
 // Beyond the retired caps (500 entries, 8 MiB of text per scan): a partition
 // of this size must read, search, publish and observe edits normally.
 const RECORDS = 1200, BODY = 'Scale fixture text. '.repeat(400); // ~8 KB each, ~9.6 MB total
 
 async function fixture(t) {
-  const base = await mkdtemp(path.join(os.tmpdir(), 'knowledge-scale-'));
+  const base = await tempDir('knowledge-scale-');
   t.after(() => rm(base, { recursive: true, force: true }));
   const f = await storeFixture(base, { policy: { operatorRead: true, writesEnabled: true } });
   const dir = path.join(f.root, 'private', 'notes'); await mkdir(dir, { recursive: true });

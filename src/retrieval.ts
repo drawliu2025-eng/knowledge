@@ -132,18 +132,39 @@ function reconcileKeywordIndex(db: DatabaseSync, data: Snapshot, records: Loaded
     indexedAt = new Date().toISOString();
     db.prepare("INSERT OR REPLACE INTO keyword_state_v1 VALUES (?,?,?)").run(binding, snapshot, indexedAt);
   }
-  return { table, snapshot, indexedAt };
+  return { table, tracking: rows, snapshot, indexedAt };
+}
+
+function resetKeywordProjection(db: DatabaseSync, binding: string) {
+  const suffix = digest(binding), table = `keyword_fts_v1_${suffix}`, rows = `keyword_rows_v1_${suffix}`;
+  try {
+    db.exec("BEGIN IMMEDIATE");
+    db.exec(`DROP TABLE IF EXISTS ${table}; DROP TABLE IF EXISTS ${rows}`);
+    if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='keyword_state_v1'").get()) {
+      db.prepare("DELETE FROM keyword_state_v1 WHERE binding=?").run(binding);
+    }
+    db.exec("COMMIT");
+  } catch {
+    if (db.isTransaction) db.exec("ROLLBACK");
+  }
 }
 
 /** Verification reconciles the same index without running a synthetic ranked search. */
 export function verifyKeywordIndex(db: DatabaseSync, data: Snapshot, binding: string, generation: string, withdrawn = new Set<string>()): Set<string> | null {
   try {
     db.exec("BEGIN IMMEDIATE");
-    const { table } = reconcileKeywordIndex(db, data, eligible(data, withdrawn, false), binding, generation);
-    const ids = new Set(db.prepare(`SELECT id FROM ${table}`).all().map(r => String(r.id)));
+    const { table, tracking } = reconcileKeywordIndex(db, data, eligible(data, withdrawn, false), binding, generation);
+    const ftsRows = db.prepare(`SELECT rowid, id FROM ${table}`).all();
+    const ids = new Set(ftsRows.map(r => String(r.id)));
+    const trackedRows = db.prepare(`SELECT id, fts_rowid FROM ${tracking}`).all();
+    const byRowid = new Map(ftsRows.map(r => [Number(r.rowid), String(r.id)]));
+    if (ids.size !== ftsRows.length || trackedRows.length !== ftsRows.length || trackedRows.some(r => byRowid.get(Number(r.fts_rowid)) !== String(r.id))) {
+      throw Error("Keyword row tracking mismatch.");
+    }
     db.exec("COMMIT"); return ids;
   } catch {
     if (db.isTransaction) db.exec("ROLLBACK");
+    resetKeywordProjection(db, binding);
     return null;
   }
 }
@@ -155,7 +176,7 @@ export function keywordSearch(db: DatabaseSync, data: Snapshot, input: SearchInp
   const records = eligible(data, withdrawn, input.lifecycle !== undefined && input.lifecycle !== "active"), selected = filtered(data, records, input);
   try {
     db.exec("BEGIN IMMEDIATE");
-    const { table, snapshot, indexedAt } = reconcileKeywordIndex(db, data, records, binding, generation);
+    const { table, tracking, snapshot, indexedAt } = reconcileKeywordIndex(db, data, records, binding, generation);
     // BM25 statistics must come only from the searched corpus. The scope table
     // holds exactly the eligible records, so an unfiltered search queries it
     // directly; a filtered search ranks within a copy of just its subset.
@@ -163,8 +184,14 @@ export function keywordSearch(db: DatabaseSync, data: Snapshot, input: SearchInp
     if (corpus !== table) {
       db.exec("DROP TABLE IF EXISTS temp.keyword_query_v1");
       db.exec("CREATE VIRTUAL TABLE temp.keyword_query_v1 USING fts5(id UNINDEXED, title, aliases, body, tokenize='unicode61 remove_diacritics 2')");
-      const insertQuery = db.prepare(`INSERT INTO temp.keyword_query_v1 SELECT id,title,aliases,body FROM ${table} WHERE id=?`);
-      for (const r of selected) insertQuery.run(r.id);
+      // FTS5 id is UNINDEXED. Seek by the tracked rowid and verify the ID
+      // before copying so a broken pointer cannot skew the filtered ranking.
+      const insertQuery = db.prepare(`INSERT INTO temp.keyword_query_v1
+        SELECT id,title,aliases,body FROM ${table}
+        WHERE rowid=(SELECT fts_rowid FROM ${tracking} WHERE id=?) AND id=?`);
+      for (const r of selected) {
+        if (insertQuery.run(r.id, r.id).changes !== 1) throw Error("Keyword row tracking mismatch.");
+      }
     }
     // Unpredictable delimiters checked against the corpus prevent authored marker injection.
     let marker: string;
@@ -197,6 +224,7 @@ export function keywordSearch(db: DatabaseSync, data: Snapshot, input: SearchInp
     return { ...base, freshness: queryFreshness(data.checkedAt, indexedAt), hits, resultCount: hits.length, total, nextOffset: offset + limit < total ? offset + limit : null, index: { state: "ready", lag: false, snapshot, message: "Indexed from the current reconciled scope. Higher BM25 scores rank first; compare scores only within this query and snapshot." } };
   } catch {
     if (db.isTransaction) db.exec("ROLLBACK");
+    resetKeywordProjection(db, binding);
     return { ...base, hits: [], resultCount: 0, total: null, nextOffset: null, index: { state: "unavailable", lag: null, snapshot: null, message: "Keyword indexing/query failed; no stale results returned. Retry search to rebuild or inspect the plugin-owned SQLite state. Exact lookup and record listing remain available." } };
   }
 }

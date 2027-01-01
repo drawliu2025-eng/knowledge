@@ -33,3 +33,17 @@ test('one oversized full row fails explicitly; default still works', () => {
  assert.throws(()=>connections(data,{id:'a',view:'full'}),/response budget/);
  assert.equal(checked(connections(data,{id:'a'})).connections.length,1);
 });
+
+test('endpoint paging keeps source order, current eligibility and only the returned edges', () => {
+ const data=fixture(2);
+ data.records.unshift(rec('c'));
+ data.records.at(-1).metadata.to='c';
+ const input={id:'a',direction:'outgoing',includeEndpoints:true,limit:1};
+ const endpoints = page => checked(page).endpoints.map(e => e.id);
+ assert.deepEqual(endpoints(connections(data,input)),['a','b']);
+ assert.deepEqual(endpoints(connections(data,{...input,offset:1})),['c','a']);
+ assert.deepEqual(endpoints(connections(data,input,new Set(['b']))),['c','a']);
+ data.records[0].lifecycle=data.records[0].metadata.lifecycle='superseded';
+ assert.deepEqual(endpoints(connections(data,{...input,historical:true,offset:1})),['a']);
+ assert.deepEqual(endpoints(connections(data,{...input,offset:1})),[]);
+});

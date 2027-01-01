@@ -11,13 +11,13 @@ import { SqliteIdentityStore } from '../dist/identity-store.js';
 import { GitUnavailable } from '../dist/git-history.js';
 import { ReconcileEvidenceOutput } from '../dist/evidence-reconciliation-contract.js';
 import { digest } from '../dist/vault.js';
-import { createVault, plainAccess } from './support.mjs';
+import { createVault, plainAccess, tempDir } from './support.mjs';
 
 const noGit = { checkpoint() { throw new GitUnavailable('Disabled in migration fixture'); } };
 const meta = raw => parse(/^---\n([\s\S]*?)\n---\n/.exec(raw)[1]);
 
 async function fixture(t) {
-  const base = await mkdtemp(path.join(os.tmpdir(), 'knowledge-source-migration-'));
+  const base = await tempDir('knowledge-source-migration-');
   t.after(() => rm(base, { recursive: true, force: true }));
   const f = await createVault(base), db = new SqliteIdentityStore(f.config.statePath);
   const storage = new KnowledgeStorage(f.config, db, undefined, noGit), access = plainAccess();

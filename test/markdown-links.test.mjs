@@ -56,10 +56,11 @@ test('descriptive filenames are safe, Unicode-aware and collision preserving', (
 });
 
 test('real scans expose scoped link resolutions and diagnostics without invalidating authored pages; renames rebuild navigation', async t => {
-  const {cp,mkdtemp,readFile,writeFile,rename,rm}=await import('node:fs/promises');
+  const {cp,mkdtemp,realpath,readFile,writeFile,rename,rm}=await import('node:fs/promises');
+  const {default:os}=await import('node:os'), {default:path}=await import('node:path');
   const {SampleVault,SAMPLE_ROOT}=await import('../dist/vault.js');
   const {inspectRecord}=await import('../dist/inspection.js');
-  const root=await mkdtemp('/tmp/knowledge-links-');t.after(()=>rm(root,{recursive:true,force:true}));
+  const root=await realpath(await mkdtemp(path.join(os.tmpdir(),'knowledge-links-')));t.after(()=>rm(root,{recursive:true,force:true}));
   await cp(SAMPLE_ROOT,root,{recursive:true});
   const file=root+'/people/alex-rivera.md';
   const before=await readFile(file,'utf8');

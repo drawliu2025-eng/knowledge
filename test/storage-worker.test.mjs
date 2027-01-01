@@ -5,12 +5,12 @@ import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { createKnowledgeService } from '../dist/service.js';
-import { apiFor } from './support.mjs';
+import { apiFor, tempDir } from './support.mjs';
 
 // Storage runs in a worker; authority checks it makes mid-operation are answered
 // by the main thread. Revoking there must stop the write before it publishes.
 test('authority revoked during a worker operation fails the write and publishes nothing', async t => {
-  const base = await mkdtemp(path.join(os.tmpdir(), 'knowledge-worker-'));
+  const base = await tempDir('knowledge-worker-');
   t.after(() => rm(base, { recursive: true, force: true }));
   const root = path.join(base, 'vault'); await mkdir(root);
   const vaultId = randomUUID(), publicationId = randomUUID(), sessionId = randomUUID();

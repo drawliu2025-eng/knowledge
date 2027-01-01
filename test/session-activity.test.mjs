@@ -8,13 +8,13 @@ import { createKnowledgeService } from '../dist/service.js';
 import { KnowledgeStorage } from '../dist/storage.js';
 import { contract } from '../dist/contract.js';
 import { appendActivity, sessionActivity, returnedRecords } from '../dist/session-activity.js';
-import { hostApi, toolContext, operatorContext, createVault, plainAccess } from './support.mjs';
+import { hostApi, toolContext, operatorContext, createVault, plainAccess, tempDir } from './support.mjs';
 
 const origin = (sessionId = 'incarnation-a', toolCallId = randomUUID()) => ({ sessionKey: 'agent:main:activity', sessionId, toolCallId, operation: 'save', at: new Date().toISOString() });
 const context = (api, o = origin()) => ({ ...toolContext(api), toolCallId: o.toolCallId, tool: { ...toolContext(api).tool, sessionKey: o.sessionKey, sessionId: o.sessionId } });
 
 test('session reads and writes survive service reload; retries, inspector reads, resets and agents stay separate', async t => {
-  const dir = await realpath(await mkdtemp('/tmp/knowledge-activity-')); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir('knowledge-activity-'); t.after(() => rm(dir, { recursive: true, force: true }));
   const { api } = hostApi(dir, { agents: ['main', 'other'], policy: { operatorRead: true, writesEnabled: true } });
   let service = createKnowledgeService(api);
   const o = origin(), ctx = context(api, o), op = operatorContext(api);
@@ -47,7 +47,7 @@ test('session reads and writes survive service reload; retries, inspector reads,
 });
 
 test('accepted write captures original session before recovery, and commits exactly once', async t => {
-  const dir = await realpath(await mkdtemp('/tmp/knowledge-activity-recovery-')); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir('knowledge-activity-recovery-'); t.after(() => rm(dir, { recursive: true, force: true }));
   const { config } = await createVault(dir); const o = origin();
   const access = { ...plainAccess(), activity: o };
   let fail = true;
@@ -80,7 +80,7 @@ test('activity filters current eligibility before pagination and keeps partition
 });
 
 test('read recording failure does not fail a successful read; revoked authority still fails delivery', async t => {
-  const dir = await realpath(await mkdtemp('/tmp/knowledge-activity-failure-')); t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await tempDir('knowledge-activity-failure-'); t.after(() => rm(dir, { recursive: true, force: true }));
   const { config } = await createVault(dir);
   const storage = new KnowledgeStorage(config, { withDatabase() { throw Error('disk full'); } });
   const value = { record: { id: 'a', revision: 1 } };
