@@ -5,12 +5,12 @@ import { randomUUID } from 'node:crypto';
 import { KnowledgeStorage } from '../dist/storage.js';
 import { SqliteIdentityStore } from '../dist/identity-store.js';
 import { GitUnavailable } from '../dist/git-history.js';
-import { createVault, plainAccess } from './support.mjs';
+import { createVault, plainAccess, tempDir } from './support.mjs';
 
 const noGit = { checkpoint() { throw new GitUnavailable('Isolated capacity test'); } };
 /** Retain large fixture bodies as ordinary external Markdown edits, never production data. */
 export async function capacityFixture(t, bytes = 180000) {
-  const base = await mkdtemp(path.join(os.tmpdir(), 'knowledge-capacity-'));
+  const base = await tempDir('knowledge-capacity-');
   t?.after(() => rm(base, { recursive: true, force: true }));
   const f = await createVault(base), db = new SqliteIdentityStore(f.config.statePath);
   const storage = new KnowledgeStorage(f.config, db, undefined, noGit), access = plainAccess();

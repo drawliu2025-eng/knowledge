@@ -1,10 +1,16 @@
 // Shared fixtures: a host-like plugin API whose Knowledge state root holds a
 // real registry, and vaults adopted into it the way the conversion does.
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { StoreRegistry } from '../dist/store-registry.js';
 import { featurePrincipal, pinPrincipal } from '../dist/access.js';
+
+/** Canonical temp directory honoring TMPDIR (resolves macOS /var -> /private/var symlinks). */
+export async function tempDir(prefix) {
+  return realpath(await mkdtemp(path.join(os.tmpdir(), prefix)));
+}
 
 /** Create a store vault (v2 manifest, private partition) under `base`. */
 export async function createVault(base, { name = 'vault', writesEnabled = true } = {}) {
@@ -53,6 +59,8 @@ export function hostApi(base, { agents = ['main'], stores = {}, policy = {}, lag
     publish() { if (host.pending) { host.config = host.pending; host.pending = undefined; } } };
 }
 
+/** Session-action registration for both host API shapes: grouped (OpenClaw main) and flat (published 2026.10.x). */
+export const sessionActions = (register = () => {}) => ({ registerSessionAction: register, session: { controls: { registerSessionAction: register } } });
 /** Owner-direct tool context for an agent. */
 export const toolContext = (api, agentId = 'main', audience = { kind: 'owner-private', agentId }) =>
   ({ source: 'tool', api, tool: { agentId, memoryAudience: audience, assertInvocationCurrent() {}, assertMemoryAudienceCurrent() {} } });

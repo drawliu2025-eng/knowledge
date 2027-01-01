@@ -15,7 +15,7 @@ import { Receipt, GitStatus } from '../dist/mutation-contract.js';
 const git = (root, ...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } }).trimEnd();
 const draft = () => ({ requestId: randomUUID(), title: 'History', type: 'note', body: 'First bytes.\n' });
 async function fixture(t) {
-  const base = await mkdtemp(path.join(os.tmpdir(), 'knowledge-git-'));
+  const base = realpathSync(await mkdtemp(path.join(os.tmpdir(), 'knowledge-git-')));
   t.after(() => rm(base, { recursive: true, force: true }));
   const root = path.join(base, 'vault'); await mkdir(root); await mkdir(path.join(root, 'private'));
   const manifest = { format: 'knowledge-vault-v2', vaultId: randomUUID(), generation: 0, publicationId: randomUUID() };

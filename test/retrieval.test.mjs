@@ -7,14 +7,14 @@ import { randomUUID } from 'node:crypto';
 import { stringify } from 'yaml';
 import { Check } from 'typebox/value';
 import { createKnowledgeService } from '../dist/service.js';
-import { accessFor, apiFor } from './support.mjs';
+import { accessFor, apiFor, tempDir } from './support.mjs';
 import { SqliteIdentityStore } from '../dist/identity-store.js';
 import { contract } from '../dist/contract.js';
 import { keywordExpression } from '../dist/retrieval.js';
 import { loadSearch } from '../dist/retrieval-view.js';
 
 async function fixture(t) {
-  const base = await mkdtemp(path.join(os.tmpdir(), 'knowledge-retrieval-'));
+  const base = await tempDir('knowledge-retrieval-');
   t.after(() => rm(base, { recursive: true, force: true }));
   const root = path.join(base, 'vault'), sessionId = randomUUID();
   const manifest = { format: 'knowledge-vault-v2', vaultId: randomUUID(), generation: 0, publicationId: randomUUID() };

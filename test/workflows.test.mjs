@@ -6,13 +6,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { Check } from 'typebox/value';
 import plugin from '../dist/index.js';
-import { apiFor } from './support.mjs';
+import { apiFor, sessionActions, tempDir } from './support.mjs';
 import { contract } from '../dist/contract.js';
 
 // A public feature/session-action adapter over the real storage implementation.
 // Model reasoning is not simulated: these are contract trials of authored output.
 async function fixture(t) {
-  const base = await mkdtemp(path.join(os.tmpdir(), 'knowledge-workflows-'));
+  const base = await tempDir('knowledge-workflows-');
   t.after(() => rm(base, { recursive: true, force: true }));
   const root = path.join(base, 'vault'), vaultId = randomUUID(), publicationId = randomUUID();
   await mkdir(path.join(root, 'private'), { recursive: true });
@@ -24,7 +24,7 @@ async function fixture(t) {
   function restart() {
     actions = new Map();
     plugin.register({ ...api, registerService() {}, registerTool() {},
-      registerSessionAction(action) { actions.set(action.id, action); } });
+      ...sessionActions(action => { actions.set(action.id, action); }) });
   }
   restart();
   async function call(name, payload = {}) {

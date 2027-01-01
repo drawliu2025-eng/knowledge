@@ -7,11 +7,11 @@ import { randomUUID } from 'node:crypto';
 import { Check } from 'typebox/value';
 import { createKnowledgeService } from '../dist/service.js';
 import { contract } from '../dist/contract.js';
-import { apiFor } from './support.mjs';
+import { apiFor, tempDir } from './support.mjs';
 
 // One private vault with two person pages that turn out to be one person.
 async function fixture(t) {
-  const base = await mkdtemp(path.join(os.tmpdir(), 'knowledge-merge-'));
+  const base = await tempDir('knowledge-merge-');
   t.after(() => rm(base, { recursive: true, force: true }));
   const root = path.join(base, 'vault'); await mkdir(path.join(root, 'private'), { recursive: true });
   const manifest = { format: 'knowledge-vault-v2', vaultId: randomUUID(), generation: 0, publicationId: randomUUID() };

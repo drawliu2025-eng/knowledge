@@ -6,10 +6,10 @@ import { randomUUID } from 'node:crypto';
 import { LiveState } from '../dist/live-state.js';
 import { DraftStore } from '../dist/drafts.js';
 import { createKnowledgeService } from '../dist/service.js';
-import { apiFor } from './support.mjs';
+import { apiFor, tempDir } from './support.mjs';
 
 async function fixture(t) {
-  const base = await realpath(await mkdtemp('/tmp/knowledge-live-'));
+  const base = await tempDir('knowledge-live-');
   t.after(() => rm(base, {recursive:true,force:true}));
   const root = base + '/vault'; await mkdir(root + '/private', {recursive:true});
   const manifest = {format:'knowledge-vault-v2',vaultId:randomUUID(),generation:0,publicationId:randomUUID()};

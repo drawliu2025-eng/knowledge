@@ -11,10 +11,10 @@ import { createKnowledgeService } from '../dist/service.js';
 import { contract } from '../dist/contract.js';
 import { returnedRecords } from '../dist/session-activity.js';
 import { dateInterval, timeBounds } from '../dist/temporal-query.js';
-import { hostApi, storeFixture, toolContext, operatorContext } from './support.mjs';
+import { hostApi, storeFixture, toolContext, operatorContext, tempDir } from './support.mjs';
 
 async function fixture(t) {
-  const base = await mkdtemp(path.join(os.tmpdir(), 'knowledge-chronicle-'));
+  const base = await tempDir('knowledge-chronicle-');
   t.after(() => rm(base, { recursive: true, force: true }));
   const f = await storeFixture(base, { policy: { writesEnabled: true, operatorRead: true } });
   const owner = toolContext(f.api), operator = operatorContext(f.api, ['operator.read']);
@@ -186,7 +186,7 @@ test('high precision storage dates remain queryable and equivalent source instan
 });
 
 test('unprovisioned operator temporal reads stay empty without creating storage', async t => {
-  const base = await mkdtemp(path.join(os.tmpdir(), 'knowledge-chronicle-empty-'));
+  const base = await tempDir('knowledge-chronicle-empty-');
   t.after(() => rm(base, { recursive: true, force: true }));
   const f = hostApi(base, { policy: { operatorRead: true } }), service = createKnowledgeService(f.api), operator = operatorContext(f.api, ['operator.read']);
   for (const [op, input] of [['timeline', {}], ['chronicle_day', { date: '2026-10-04' }], ['chronicle_since', { since: '2026-10-04' }], ['chronicle_last_seen', { entity: 'person_missing' }]]) {
