@@ -265,20 +265,53 @@ test('filtered ranking uses just the selected records and fails closed on a mism
   const f = await fixture(t);
   await f.put('filter_a', 'Orchid', 'orchid garden', { tags: ['inside'] });
   await f.put('filter_b', 'Garden', 'flower', { aliases: ['Orchid'], tags: ['inside'] });
-  const search = () => f.service.grep({ query: 'orchid', tag: 'inside' }, f.owner);
+  await f.put('filter_gone', 'Orchid Ghost', 'orchid withdrawn', { tags: ['inside'], lifecycle: 'withdrawn' });
+  const search = (svc = f.service) => svc.grep({ query: 'orchid', tag: 'inside' }, f.owner);
   const initial = await search();
   assert.equal(initial.total, 2);
+  assert.deepEqual(initial.hits.map(h => h.record.id).sort(), ['filter_a', 'filter_b']);
   await f.put('filter_c', 'Outside', 'orchid '.repeat(120));
   const filtered = await search();
   assert.deepEqual(filtered.hits, initial.hits);
   assert.equal(filtered.total, 2);
   assert.equal((await f.service.grep({ query: 'orchid', tag: 'absent' }, f.owner)).total, 0);
+
+  const corruptions = [
+    name => `UPDATE ${name} SET fts_rowid=(SELECT fts_rowid FROM ${name} WHERE id='filter_c') WHERE id='filter_a'`,
+    name => `DELETE FROM ${name} WHERE id='filter_a'`,
+    name => `UPDATE ${name} SET fts_rowid=999999 WHERE id='filter_a'`,
+  ];
+  for (const sqlFor of corruptions) {
+    f.store.withDatabase(db => {
+      const { name } = db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'keyword_rows_v1_%'").get();
+      db.exec(sqlFor(name));
+    });
+    const failed = await search();
+    assert.equal(failed.index.state, 'unavailable');
+    assert.equal(failed.total, null);
+    assert.deepEqual(failed.hits, []);
+    // Retry on a fresh service instance (reopened handle) rebuilds the scope and preserves ranking + withdrawals.
+    const reopened = createKnowledgeService(f.api);
+    const recovered = await search(reopened);
+    assert.equal(recovered.index.state, 'ready');
+    assert.equal(recovered.total, 2);
+    assert.deepEqual(recovered.hits, initial.hits);
+    assert.equal(recovered.hits.some(h => h.record.id === 'filter_gone'), false);
+  }
+
+  // verify() detects corrupted row tracking, fails closed, and triggers clean rebuild on retry.
   f.store.withDatabase(db => {
     const { name } = db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'keyword_rows_v1_%'").get();
     db.exec(`UPDATE ${name} SET fts_rowid=(SELECT fts_rowid FROM ${name} WHERE id='filter_c') WHERE id='filter_a'`);
   });
-  const failed = await search();
-  assert.equal(failed.index.state, 'unavailable');
-  assert.equal(failed.total, null);
-  assert.deepEqual(failed.hits, []);
+  const badVerify = await f.service.verify({ records: [{ id: 'filter_a' }] }, f.owner);
+  assert.equal(badVerify.failed, 1);
+  assert.equal(badVerify.passed, 0);
+  const afterVerify = await search();
+  assert.equal(afterVerify.index.state, 'ready');
+  assert.equal(afterVerify.total, 2);
+  assert.deepEqual(afterVerify.hits, initial.hits);
+  const goodVerify = await f.service.verify({ records: [{ id: 'filter_a' }] }, f.owner);
+  assert.equal(goodVerify.passed, 1);
+  assert.equal(goodVerify.failed, 0);
 });
